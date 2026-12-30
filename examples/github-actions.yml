@@ -1,0 +1,52 @@
+# Copy to .github/workflows/rrrisk.yml. Assumes the script is at scripts/rrrisk.py.
+#
+# The pull request job runs the base branch's copy of the script, so editing the script in a pull request does not change that
+# pull request's result. A pull request can still edit this workflow. Treat the result as information, unless changes to
+# .github/workflows need a trusted reviewer.
+name: Rrrisk
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 7 * * 1" # Mondays
+
+permissions:
+  contents: read
+
+jobs:
+  pull-request:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Overdue reviews are only listed here, so an old profile does not hold up unrelated work.
+      # Add --require 'services/*' (your own pattern) to fail when a folder has no profile.
+      # The rating is indented because its text comes from the pull request and must not be read as Markdown.
+      - name: Check the profiles and rate the change
+        run: |
+          if ! git show "$BASE:scripts/rrrisk.py" > "$RUNNER_TEMP/rrrisk.py"; then
+            echo "The base branch has no rrrisk.py yet, so nothing was checked or rated." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 "$RUNNER_TEMP/rrrisk.py" check --ref "$HEAD" --warn-overdue
+          python3 "$RUNNER_TEMP/rrrisk.py" diff --base "$BASE" --head "$HEAD" > "$RUNNER_TEMP/rating.txt"
+          sed 's/^/    /' "$RUNNER_TEMP/rating.txt" >> "$GITHUB_STEP_SUMMARY"
+
+  # Fails when a profile has gone 6 months without a review.
+  reviews:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/rrrisk.py check
