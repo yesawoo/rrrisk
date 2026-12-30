@@ -428,7 +428,8 @@ def main(argv=None):
     except (Unrated, OSError, ValueError) as error:
         print(f"no rating: {shown(str(error))}", file=sys.stderr)
         return 2
-    print(json.dumps(result, indent=2) if args.json else render(result))
+    # In JSON a # only occurs inside a string, so this changes no value. It keeps `##[command]` out of CI logs, as shown() does.
+    print(json.dumps(result, indent=2).replace("##", "\\u0023\\u0023") if args.json else render(result))
     return 0
 
 

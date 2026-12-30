@@ -352,7 +352,7 @@ class CommandTest(RepoTest):
         self.commit({"::error::x/.rrrisk": "nope", "::error::x/a": ""})
         base = self.git("rev-parse", "HEAD")
         self.commit({"::warning::y": "", "a ##[error]z": "", "##vso[task]/.rrrisk": profile("low", why="##[group]w")})
-        for args in (("check",), ("diff", "--base", base)):
+        for args in (("check",), ("diff", "--base", base), ("diff", "--base", base, "--json")):
             out = self.run_main(*args)[1]
             self.assertIn("[", out)
             self.assertNotIn("##", out)
@@ -383,6 +383,62 @@ class DocumentationTest(unittest.TestCase):
     def test_demo_prints_what_the_readme_shows(self):
         demo = subprocess.run([str(self.folder / "examples/demo.sh")], check=True, capture_output=True, text=True)
         self.assertIn(demo.stdout, self.blocks("README.md"))
+
+
+class AgentGuideTest(RepoTest):
+    folder = pathlib.Path(__file__).parent
+
+    def setUp(self):
+        super().setUp()
+        self.guide = (self.folder / "agents.md").read_text(encoding="utf-8")
+        script = (self.folder / "rrrisk.py").read_text(encoding="utf-8")
+        self.base = self.commit({
+            ".rrrisk": profile("low", cost="5 EUR"), "bank/.rrrisk": profile("critical"), "scripts/rrrisk.py": script,
+        })
+        self.git("update-ref", "refs/remotes/origin/main", self.base)
+
+    def test_every_json_field_is_documented(self):
+        head = self.commit({"bank/a": "", "bank/.rrrisk": None, "x/.rrrisk": "nope"})
+        result = json.loads(self.run_main("diff", "--json", "--base", self.base, "--head", head)[1])
+        top, reasons, changes = [
+            set(re.findall(r"`([a-z_]+)`", "".join(line.split("|")[1] for line in part.splitlines() if line.startswith("| `"))))
+            for part in re.split(r"^Each item in .*$", self.guide.partition("### The fields")[2], flags=re.MULTILINE)
+        ]
+        self.assertEqual(top, {*result, "pr"})
+        for documented, items in ((reasons, result["reasons"]), (changes, result["profile_changes"])):
+            self.assertTrue(items)
+            for item in items:
+                self.assertEqual(documented, set(item))
+
+    def test_the_example_program(self):
+        example = {}
+        exec(re.search(r"^```python\n(.*?)^```$", self.guide, re.MULTILINE | re.DOTALL)[1], example)
+        level = lambda head: example["risk_level"](str(self.folder / "rrrisk.py"), str(self.repo), self.base, head)
+        self.assertEqual(level(self.commit({"bank/a": ""})), "critical")
+        self.assertEqual(level(self.base), "unknown")
+        self.assertEqual(level("nope"), "unknown")
+        fake = self.repo / "fake.py"
+        for output in ("", "risk: low", "[]", "null", "{}", '{"version": 1}', '{"version": 2, "level": "low"}',
+                       '{"version": 1, "level": "none"}', '{"version": 1, "level": ["low"]}'):
+            with self.subTest(output):
+                fake.write_text(f"print({output!r})", encoding="utf-8")
+                self.assertEqual(example["risk_level"](str(fake), str(self.repo), self.base, "HEAD"), "unknown")
+
+    def test_the_commands_in_the_agent_block(self):
+        block = (self.folder / "skills/rrrisk/agent-instructions.md").read_text(encoding="utf-8")
+        self.commit({"bank/a": "", "scripts/rrrisk.py": "print('risk: low')"})
+        commands = re.search(r"^```bash\n(.*?)^```$", block, re.MULTILINE | re.DOTALL)[1]
+        done = subprocess.run(["sh", "-ec", commands], cwd=self.repo, check=True, capture_output=True, text=True)
+        levels = [line for line in done.stdout.splitlines() if line.startswith("risk: ")]
+        self.assertEqual(levels, ["risk: low  (1 changed paths)", "risk: critical  (2 changed paths)"])
+        # Without the script on the base branch, each command fails instead of running an empty file.
+        self.git("update-ref", "refs/remotes/origin/main", self.commit({"scripts/rrrisk.py": None}))
+        parts = commands.split("\n\n")
+        self.assertEqual(len(parts), 2)
+        for part in parts:
+            done = subprocess.run(["sh", "-c", part], cwd=self.repo, capture_output=True, text=True)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertEqual(done.stdout, "")
 
 
 class CallerRepositoryTest(RepoTest):

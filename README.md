@@ -82,6 +82,11 @@ they set `reviewed` to that day, even if nothing else changed. An ordinary edit 
 
 With the skill, ask Claude Code: "Which risk profiles need a review?"
 
+## With coding agents and programs
+
+[agents.md](agents.md) has a block to paste into `AGENTS.md` or `CLAUDE.md`, so agents look up the level before they edit and know
+what to do with it. It also documents the `--json` output.
+
 ## In CI
 
 [`examples/github-actions.yml`](examples/github-actions.yml) checks the profiles and shows the rating on each pull request, and
@@ -94,6 +99,7 @@ need a trusted reviewer. When you upgrade the script, merge the new version befo
 ## More
 
 - [SPEC.md](SPEC.md): the file format and every rule
+- [agents.md](agents.md): setting up agents, and the JSON output
 - [`skills/rrrisk/SKILL.md`](skills/rrrisk/SKILL.md): the Claude skill
 - Tests: `python3 test_rrrisk.py`
 

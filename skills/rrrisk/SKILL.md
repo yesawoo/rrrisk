@@ -1,6 +1,6 @@
 ---
 name: rrrisk
-description: Create, review and maintain .rrrisk files, the risk profiles that say how much is at stake in each folder of a repository. Use when the user asks to set up Rrrisk, add or change a risk profile, review the risk levels, find folders without a profile, do the 6-month re-review or see which reviews are due, or rate a branch or pull request by risk.
+description: Create, review and maintain .rrrisk files, the risk profiles that say how much is at stake in each folder of a repository. Use when the user asks to set up Rrrisk, add or change a risk profile, review the risk levels, find folders without a profile, do the 6-month re-review or see which reviews are due, rate a branch or pull request by risk, or tell coding agents in a repository about its risk profiles.
 ---
 
 # Rrrisk
@@ -88,6 +88,21 @@ The script reads commits. It does not see uncommitted files.
 5. Write the files after the user agrees. Set `reviewed` to today only on the profiles they confirmed. Commit only if they ask.
 6. Once committed, run `python3 rrrisk.py check`. Add `--require 'services/*'`, with their own pattern, to list folders that
    have no profile.
+7. Offer to tell other agents about the profiles, as below.
+
+## Tell agents about the profiles
+
+[agent-instructions.md](agent-instructions.md), next to this file, is a block for the repository's agent instructions. It says when to
+look up the level and what to do at each one.
+
+1. Find the instructions file: `AGENTS.md`, `CLAUDE.md` or another the user names. If there are several, ask which. If one only
+   points to another, use the one it points to.
+2. If it already has a section on risk profiles, suggest edits to that. Do not add a second one.
+3. Set the script's path and the base branch to this repository's. Check that the script is on that branch: until it is, the commands
+   in the block fail.
+4. Show the user the whole block. Ask whether the action at each level suits them, critical above all: if much of their work lands
+   there, asking before every edit may be too much.
+5. Add it only after they agree. Change nothing else in the file.
 
 ## Review the profiles
 
@@ -113,3 +128,5 @@ python3 rrrisk.py pr 123
 
 Use the base branch's copy of the script, above. `pr` needs the `gh` command line tool. Give the level, the folder that caused it and its reason. Exit code 2 means there is no
 rating: say it is unknown, never low.
+
+To use the result in a program, add `--json`. Read `level`, and treat any exit code other than 0 as unknown.

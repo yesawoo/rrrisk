@@ -1,2 +1,3 @@
 risk: low
 why: A small command line script with its documentation and examples. Nothing runs it in production.
+reviewed: 2026-12-30
